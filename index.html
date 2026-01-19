@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Drop — P2P File Transfer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #050510;
+            min-height: 100vh;
+            overflow: hidden;
+            color: #00ffff;
+        }
+
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .star {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle 3s infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) translateX(0); }
+            25% { transform: translateY(-20px) translateX(10px); }
+            50% { transform: translateY(-10px) translateX(-10px); }
+            75% { transform: translateY(-30px) translateX(5px); }
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff, 0 0 30px #00ffff;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes glow {
+            from { text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff, 0 0 30px #00ffff; }
+            to { text-shadow: 0 0 20px #00ffff, 0 0 30px #00ffff, 0 0 40px #00ffff, 0 0 50px #00ffff; }
+        }
+
+        .subtitle {
+            color: #ff00ff;
+            font-size: 1rem;
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px #ff00ff;
+        }
+
+        .portal {
+            position: relative;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #0a0a20 0%, #050510 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.3),
+                        inset 0 0 50px rgba(0, 255, 255, 0.1);
+            animation: portalPulse 3s ease-in-out infinite;
+        }
+
+        @keyframes portalPulse {
+            0%, 100% { 
+                box-shadow: 0 0 50px rgba(0, 255, 255, 0.3),
+                            inset 0 0 50px rgba(0, 255, 255, 0.1);
+                transform: scale(1);
+            }
+            50% { 
+                box-shadow: 0 0 80px rgba(0, 255, 255, 0.5),
+                            inset 0 0 80px rgba(0, 255, 255, 0.2);
+                transform: scale(1.02);
+            }
+        }
+
+        #qrcode {
+            padding: 15px;
+            background: white;
+            border-radius: 10px;
+            min-width: 200px;
+            min-height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #qrcode img,
+        #qrcode canvas {
+            display: block;
+            max-width: 100%;
+        }
+
+        .status {
+            margin-top: 30px;
+            font-size: 1.2rem;
+            padding: 15px 30px;
+            border-radius: 5px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid #00ffff;
+            text-shadow: 0 0 10px #00ffff;
+        }
+
+        .status.connected {
+            color: #00ff00;
+            border-color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        .status.connecting {
+            color: #ffff00;
+            border-color: #ffff00;
+            text-shadow: 0 0 10px #ffff00;
+        }
+
+        .client-controls {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .client-controls.visible {
+            display: flex;
+        }
+
+        .upload-btn {
+            position: relative;
+            padding: 20px 50px;
+            font-size: 1.3rem;
+            font-family: 'Courier New', monospace;
+            color: #00ffff;
+            background: linear-gradient(135deg, rgba(0, 255, 255, 0.1) 0%, rgba(255, 0, 255, 0.1) 100%);
+            border: 2px solid #00ffff;
+            border-radius: 5px;
+            cursor: pointer;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3),
+                        inset 0 0 20px rgba(0, 255, 255, 0.1);
+        }
+
+        .upload-btn:hover {
+            background: linear-gradient(135deg, rgba(0, 255, 255, 0.3) 0%, rgba(255, 0, 255, 0.3) 100%);
+            box-shadow: 0 0 40px rgba(0, 255, 255, 0.5),
+                        inset 0 0 30px rgba(0, 255, 255, 0.2);
+            transform: scale(1.05);
+        }
+
+        .upload-btn::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            animation: shine 3s infinite;
+        }
+
+        @keyframes shine {
+            0% { transform: translateX(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) rotate(45deg); }
+        }
+
+        .upload-btn input {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .progress-container {
+            width: 100%;
+            max-width: 400px;
+            height: 30px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid #00ffff;
+            border-radius: 15px;
+            overflow: hidden;
+            display: none;
+        }
+
+        .progress-container.visible {
+            display: block;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #00ffff 0%, #ff00ff 100%);
+            width: 0%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+        }
+
+        .progress-text {
+            text-align: center;
+            font-size: 0.9rem;
+            margin-top: 5px;
+            color: #ff00ff;
+            text-shadow: 0 0 10px #ff00ff;
+        }
+
+        .rocket {
+            position: absolute;
+            font-size: 2rem;
+            animation: fly 2s linear infinite;
+            display: none;
+        }
+
+        @keyframes fly {
+            0% { transform: translateX(-100px) rotate(-45deg); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateX(100px) rotate(-45deg); opacity: 0; }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .file-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255, 0, 255, 0.1);
+            border: 1px solid #ff00ff;
+            border-radius: 5px;
+            max-width: 400px;
+            word-break: break-all;
+        }
+
+        .download-btn {
+            margin-top: 15px;
+            padding: 15px 30px;
+            font-size: 1rem;
+            font-family: 'Courier New', monospace;
+            color: #050510;
+            background: #00ffff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .download-btn:hover {
+            background: #ff00ff;
+            box-shadow: 0 0 30px rgba(255, 0, 255, 0.7);
+        }
+
+        .received-files {
+            margin-top: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        @media (max-width: 600px) {
+            h1 { font-size: 1.8rem; }
+            .portal { width: 250px; height: 250px; }
+            .upload-btn { padding: 15px 30px; font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="stars" id="stars"></div>
+
+    <div class="container">
+        <h1>COSMIC DROP</h1>
+        <p class="subtitle">P2P File Transfer Protocol</p>
+
+        <div class="portal" id="portal">
+            <div id="qrcode"></div>
+        </div>
+
+        <div class="status" id="status">Инициализация...</div>
+
+        <div id="peerIdDisplay" style="margin-top: 10px; font-size: 0.8rem; color: #ff00ff; text-align: center; word-break: break-all; max-width: 400px; padding: 10px; background: rgba(255,0,255,0.1); border-radius: 5px;"></div>
+        <button id="copyIdBtn" style="margin-top: 10px; padding: 10px 20px; background: rgba(0,255,255,0.1); border: 1px solid #00ffff; color: #00ffff; border-radius: 5px; cursor: pointer; font-family: 'Courier New', monospace; display: none;">📋 Копировать ID</button>
+
+        <div id="manualConnect" style="margin-top: 20px; display: none; flex-direction: column; align-items: center; gap: 10px;">
+            <input type="text" id="manualIdInput" placeholder="Введите ID хоста" style="padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid #00ffff; color: #00ffff; border-radius: 5px; font-family: 'Courier New', monospace; width: 300px;">
+            <button id="manualConnectBtn" style="padding: 10px 20px; background: rgba(0,255,255,0.1); border: 1px solid #00ffff; color: #00ffff; border-radius: 5px; cursor: pointer; font-family: 'Courier New', monospace;">🔗 Подключиться</button>
+        </div>
+
+        <div class="client-controls" id="clientControls">
+            <button class="upload-btn">
+                <span>🚀 ЗАГРУЗИТЬ ФАЙЛ</span>
+                <input type="file" id="fileInput" multiple>
+            </button>
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-text" id="progressText"></div>
+        </div>
+
+        <div class="received-files" id="receivedFiles"></div>
+    </div>
+
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        window.addEventListener('error', (e) => {
+            console.error('Global error:', e);
+        });
+
+        setTimeout(() => {
+            if (typeof Peer === 'undefined') {
+                updateStatus('❌ PeerJS не загружен. Проверьте интернет.');
+            }
+            if (typeof QRCode === 'undefined') {
+                updateStatus('❌ QRCode не загружен. Проверьте интернет.');
+            }
+        }, 5000);
+        const starsContainer = document.getElementById('stars');
+        const statusEl = document.getElementById('status');
+        const portalEl = document.getElementById('portal');
+        const qrcodeEl = document.getElementById('qrcode');
+        const clientControls = document.getElementById('clientControls');
+        const fileInput = document.getElementById('fileInput');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const receivedFiles = document.getElementById('receivedFiles');
+
+        let peer;
+        let conn;
+        let isHost = true;
+        let receivedChunks = [];
+        let receivedSize = 0;
+        let totalSize = 0;
+        let fileName = '';
+        let fileType = '';
+        let myPeerId = '';
+
+        const peerIdDisplay = document.getElementById('peerIdDisplay');
+        const copyIdBtn = document.getElementById('copyIdBtn');
+        const manualConnect = document.getElementById('manualConnect');
+        const manualIdInput = document.getElementById('manualIdInput');
+        const manualConnectBtn = document.getElementById('manualConnectBtn');
+
+        function createStars() {
+            for (let i = 0; i < 200; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                star.style.width = Math.random() * 3 + 1 + 'px';
+                star.style.height = star.style.width;
+                starsContainer.appendChild(star);
+            }
+        }
+
+        function getConnectToId() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('connectTo');
+        }
+
+        function updateStatus(message, type = 'normal') {
+            statusEl.textContent = message;
+            statusEl.className = 'status';
+            if (type === 'connected') statusEl.classList.add('connected');
+            if (type === 'connecting') statusEl.classList.add('connecting');
+        }
+
+        function generateQRCode(peerId) {
+            if (typeof QRCode === 'undefined') {
+                updateStatus('❌ QRCode библиотека не загружена');
+                return;
+            }
+            const url = window.location.origin + window.location.pathname + '?connectTo=' + peerId;
+            console.log('Generating QR for URL:', url);
+            
+            try {
+                qrcodeEl.innerHTML = '';
+                new QRCode(qrcodeEl, {
+                    text: url,
+                    width: 200,
+                    height: 200,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+                console.log('QR Code generated successfully');
+                updateStatus('🌐 Сканируйте QR-код');
+            } catch (error) {
+                console.error('QR Code error:', error);
+                updateStatus('❌ Ошибка генерации QR-кода');
+            }
+        }
+
+        function createDownloadButton(fileData, fileName, fileType) {
+            const blob = new Blob([fileData], { type: fileType });
+            const url = URL.createObjectURL(blob);
+
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'file-info';
+
+            const nameEl = document.createElement('p');
+            nameEl.textContent = `📁 ${fileName}`;
+            nameEl.style.marginBottom = '10px';
+
+            const sizeEl = document.createElement('p');
+            sizeEl.textContent = `📊 ${(blob.size / 1024).toFixed(2)} KB`;
+            sizeEl.style.marginBottom = '10px';
+
+            const downloadBtn = document.createElement('button');
+            downloadBtn.className = 'download-btn';
+            downloadBtn.textContent = '💾 СКАЧАТЬ';
+            downloadBtn.href = url;
+            downloadBtn.download = fileName;
+
+            fileInfo.appendChild(nameEl);
+            fileInfo.appendChild(sizeEl);
+            fileInfo.appendChild(downloadBtn);
+            receivedFiles.appendChild(fileInfo);
+        }
+
+        function handleFileSend(file) {
+            const chunkSize = 16 * 1024;
+            let offset = 0;
+
+            conn.send({
+                type: 'file-start',
+                name: file.name,
+                fileType: file.type,
+                size: file.size
+            });
+
+            function readSlice(offset) {
+                const slice = file.slice(offset, offset + chunkSize);
+                const reader = new FileReader();
+
+                reader.onload = (e) => {
+                    conn.send({
+                        type: 'file-chunk',
+                        data: e.target.result
+                    });
+
+                    offset += chunkSize;
+                    const progress = Math.min(100, Math.round((offset / file.size) * 100));
+
+                    progressContainer.classList.add('visible');
+                    progressBar.style.width = progress + '%';
+                    progressText.textContent = `Отправка: ${progress}%`;
+
+                    if (offset < file.size) {
+                        setTimeout(() => readSlice(offset), 50);
+                    } else {
+                        conn.send({ type: 'file-end' });
+                        progressText.textContent = '✅ Отправлено!';
+                    }
+                };
+
+                reader.readAsArrayBuffer(slice);
+            }
+
+            readSlice(0);
+        }
+
+        function connectToPeer(peerId) {
+            console.log('Connecting to peer:', peerId);
+            conn = peer.connect(peerId);
+
+            conn.on('open', () => {
+                updateStatus('Связь установлена 🟢', 'connected');
+                clientControls.classList.add('visible');
+                manualConnect.style.display = 'none';
+            });
+
+            conn.on('data', handleData);
+
+            conn.on('close', () => {
+                updateStatus('❌ Связь потеряна');
+                clientControls.classList.remove('visible');
+                manualConnect.style.display = 'flex';
+            });
+
+            conn.on('error', (err) => {
+                console.error('Connection error:', err);
+                updateStatus('❌ Ошибка соединения');
+                manualConnect.style.display = 'flex';
+            });
+        }
+
+        function handleData(data) {
+            if (data.type === 'file-start') {
+                fileName = data.name;
+                fileType = data.fileType;
+                totalSize = data.size;
+                receivedChunks = [];
+                receivedSize = 0;
+                progressContainer.classList.add('visible');
+                updateStatus('📥 Прием файла...');
+            } else if (data.type === 'file-chunk') {
+                receivedChunks.push(new Uint8Array(data.data));
+                receivedSize += data.data.byteLength;
+                const progress = Math.round((receivedSize / totalSize) * 100);
+                progressBar.style.width = progress + '%';
+                progressText.textContent = `Прием: ${progress}%`;
+            } else if (data.type === 'file-end') {
+                const fileData = new Uint8Array(receivedChunks.reduce((acc, chunk) => acc + chunk.length, 0));
+                let offset = 0;
+                for (const chunk of receivedChunks) {
+                    fileData.set(chunk, offset);
+                    offset += chunk.length;
+                }
+
+                createDownloadButton(fileData, fileName, fileType);
+                progressText.textContent = '✅ Получено!';
+                updateStatus('📥 Файл получен!');
+            }
+        }
+
+        async function init() {
+            createStars();
+
+            const connectToId = getConnectToId();
+            isHost = !connectToId;
+
+            if (typeof Peer === 'undefined') {
+                updateStatus('❌ PeerJS не загружен');
+                return;
+            }
+
+            try {
+                updateStatus('🔗 Подключение к серверу...');
+
+                peer = new Peer(null, {
+                    debug: 1
+                });
+
+                const timeout = setTimeout(() => {
+                    if (!myPeerId) {
+                        updateStatus('⏱️ Таймаут подключения. Перезагрузите страницу.');
+                    }
+                }, 15000);
+
+                peer.on('open', (id) => {
+                    clearTimeout(timeout);
+                    console.log('My peer ID is: ' + id);
+                    myPeerId = id;
+
+                    if (isHost) {
+                        peerIdDisplay.textContent = `🔗 Ваш ID: ${id}`;
+                        copyIdBtn.style.display = 'block';
+                        copyIdBtn.onclick = () => {
+                            navigator.clipboard.writeText(id).then(() => {
+                                copyIdBtn.textContent = '✅ Скопировано!';
+                                setTimeout(() => copyIdBtn.textContent = '📋 Копировать ID', 2000);
+                            });
+                        };
+                        generateQRCode(id);
+                    } else {
+                        if (connectToId) {
+                            portalEl.classList.add('hidden');
+                            updateStatus('🔗 Подключение...', 'connecting');
+                            connectToPeer(connectToId);
+                        } else {
+                            portalEl.classList.add('hidden');
+                            manualConnect.style.display = 'flex';
+                            updateStatus('Введите ID хоста');
+                        }
+                    }
+                });
+
+                peer.on('connection', (connection) => {
+                    if (isHost) {
+                        conn = connection;
+                        conn.on('open', () => {
+                            portalEl.classList.add('hidden');
+                            updateStatus('Связь установлена 🟢', 'connected');
+                        });
+
+                        conn.on('data', handleData);
+
+                        conn.on('close', () => {
+                            updateStatus('❌ Связь потеряна');
+                            portalEl.classList.remove('hidden');
+                            generateQRCode(peer.id);
+                        });
+
+                        conn.on('error', (err) => {
+                            console.error('Connection error:', err);
+                            updateStatus('❌ Ошибка соединения');
+                        });
+                    }
+                });
+
+                peer.on('error', (err) => {
+                    clearTimeout(timeout);
+                    console.error('Peer error:', err);
+                    const errorMsg = {
+                        'peer-unavailable': '⚠️ Пир недоступен. Проверьте ID.',
+                        'network': '❌ Ошибка сети. Проверьте интернет.',
+                        'ssl-unavailable': '❌ Ошибка SSL. Используйте HTTPS.',
+                        'disconnected': '❌ Соединение разорвано.',
+                        'browser-incompatible': '❌ Браузер не поддерживает WebRTC.',
+                        'socket-error': '❌ Ошибка сокета.',
+                        'socket-closed': '❌ Сокет закрыт.',
+                        'unavailable-id': '❌ ID недоступен.'
+                    };
+                    updateStatus(errorMsg[err.type] || '❌ Ошибка: ' + err.type);
+                });
+
+                fileInput.addEventListener('change', (e) => {
+                    const files = Array.from(e.target.files);
+                    files.forEach((file, index) => {
+                        setTimeout(() => handleFileSend(file), index * 500);
+                    });
+                });
+
+                manualConnectBtn.addEventListener('click', () => {
+                    const peerId = manualIdInput.value.trim();
+                    if (peerId) {
+                        updateStatus('🔗 Подключение...', 'connecting');
+                        connectToPeer(peerId);
+                    } else {
+                        updateStatus('❌ Введите ID хоста');
+                    }
+                });
+
+            } catch (err) {
+                console.error('Initialization error:', err);
+                updateStatus('❌ Ошибка инициализации');
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
